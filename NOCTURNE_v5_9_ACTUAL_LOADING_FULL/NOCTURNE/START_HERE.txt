@@ -1,0 +1,16 @@
+NOCTURNE v5 - BLOOD MAP
+
+FULL INSTALL: unzip to C:\NOCTURNE, run INSTALL_NOCTURNE.cmd (once),
+then START_NOCTURNE.cmd.
+
+EXISTING v4: use the v5 PATCH zip and replace code files only.
+Your edited Excel files remain untouched.
+
+Open a PDF or ZIP, load the v5 Excel catalog, click ANALYZE.
+Drag an unplaced part onto a bunker: this changes ONLY THE DRAFT.
+Click SAVE DRAFT to confirm and back up Excel, then CREATE EXCEL.
+
+Zoom: wheel; pan: drag empty background or middle mouse button.
+Double-click a part name to edit; POP-UP shows all allowed parts.
+
+Read README.md for full Russian-language manual.

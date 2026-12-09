@@ -1,0 +1,15 @@
+NOCTURNE v5.7.1 - UI AND ZIP ENCODING HOTFIX
+
+1. Three right-hand blocks are now tabs: Unplaced / Bunker / Draft.
+2. The issue list uses the available tab height and doesn't overlap its buttons.
+3. The PDF status button uses a compact caption and full tooltip.
+4. Rebuilt full ZIP using UTF-8 archive filename encoding (Windows compatible).
+5. Includes optional REPAIR_NAMES_WINDOWS.cmd to rename already-garbled filenames.
+
+PATCH (from v5.7): extract into the folder containing source and START_NOCTURNE.cmd.
+Only source/vampire_app.py is replaced; the Excel database is not touched.
+
+FULL: unpack to a NEW folder; if you have edited your live database, keep it and
+select it in the GUI rather than overwriting it with a bundled example.
+
+IMPORTANT: The GUI has not been visually tested on Windows in this environment.

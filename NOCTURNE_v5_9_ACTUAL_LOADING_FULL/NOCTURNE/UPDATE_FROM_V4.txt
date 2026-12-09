@@ -1,0 +1,16 @@
+NOCTURNE v5 PATCH over v4
+
+1. CLOSE NOCTURNE and any running Python console.
+2. Unzip this archive directly over your installed NOCTURNE folder.
+   Confirm overwriting the code files in "source".
+3. Do not replace or delete your existing *.xlsx registry.
+4. Run your existing START_NOCTURNE.cmd. No pip install is needed
+   if PySide6 and PyMuPDF are already installed and working.
+5. Click Browse -> select your existing catalog v4 XLSX or original XLS,
+   then click Load. It will be copied to a NEW *_V5.xlsx automatically.
+6. Choose your PDF/ZIP -> ANALYZE PDF -> drag/drop -> SAVE DRAFT.
+
+IMPORTANT: the original registry remains intact. v5 merges all former
+C/D/E parts into a single list of permitted parts per bunker.
+
+Use full README.md for Russian-language help.
