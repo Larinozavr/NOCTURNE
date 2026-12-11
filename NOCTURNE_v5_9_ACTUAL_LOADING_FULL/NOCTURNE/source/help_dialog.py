@@ -4,12 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-try:
-    import pymupdf
-except ImportError:
-    import fitz as pymupdf
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QColor, QImage, QTextCursor, QTextDocument, QTextImageFormat
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QColor, QTextCursor, QTextLength
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QLabel, QLineEdit, QListWidget, QSplitter,
     QTextBrowser, QTextEdit, QVBoxLayout,
@@ -21,55 +17,33 @@ class HelpTopic:
     title: str
     source: Path
     text: str
-    page: int | None = None
+    anchor: str = ''
 
 
 def markdown_topics(path, text):
     """Index Markdown by section, retaining all of the original content."""
-    title = path.stem
-    start = 0
-    for heading in re.finditer(r'^#{1,6}[ \t]+([^\n]+)$', text, re.MULTILINE):
-        section = text[start:heading.start()].strip()
-        if section:
-            yield HelpTopic(title, path, section)
-        title = heading[1].strip()
-        start = heading.start()
-    section = text[start:].strip()
-    if section:
-        yield HelpTopic(title, path, section)
+    headings = list(re.finditer(
+        r'^(#{1,2})[ \t]+([^\n]+)$(?:\n<a name="([a-z-]+)"></a>)?',
+        text, re.MULTILINE,
+    ))
+    for index, heading in enumerate(headings):
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+        body = heading[0].splitlines()[0] + text[heading.end():end]
+        yield HelpTopic(heading[2], path, body.strip(), heading[3] or '')
 
 
 def load_topics(root):
     docs = root / 'Документация'
-    operator_guide = docs / 'Оператор_v5_8_Быстрый_старт.md'
-    paths = [
-        operator_guide,
-        *sorted(set(docs.glob('*.md')) - {operator_guide}),
-        root / 'README.md',
-        *sorted(docs.glob('*.pdf')),
-        *sorted(root.glob('*.txt')),
-    ]
-    for path in paths:
-        if not path.is_file():
-            continue
+    for name in ('Руководство оператора.md', 'История обновлений.md'):
+        path = docs / name
         try:
-            if path.suffix == '.pdf':
-                with pymupdf.open(path) as document:
-                    for page in document:
-                        title = f'{path.stem.replace("_", " ")} · стр. {page.number + 1}'
-                        yield HelpTopic(title, path, page.get_text(sort=True), page.number)
-            else:
-                text = path.read_text(encoding='utf-8-sig')
-                if path.suffix == '.md':
-                    yield from markdown_topics(path, text)
-                else:
-                    yield HelpTopic(path.stem, path, text)
-        except (OSError, UnicodeError, ValueError, RuntimeError) as error:
-            yield HelpTopic(path.name, path, f'Не удалось прочитать документ. {error}')
+            yield from markdown_topics(path, path.read_text(encoding='utf-8-sig'))
+        except (OSError, UnicodeError):
+            yield HelpTopic(path.stem, path, 'Не удалось открыть этот документ.')
 
 
 class HelpDialog(QDialog):
-    def __init__(self, root, parent=None):
+    def __init__(self, root, parent=None, section='guide'):
         super().__init__(parent)
         self.setWindowTitle('NOCTURNE · Справка')
         self.resize(1040, 730)
@@ -87,6 +61,8 @@ class HelpDialog(QDialog):
         self.contents.setAccessibleName('Разделы справки')
         self.reader = QTextBrowser()
         self.reader.setAccessibleName('Текст справки')
+        self.reader.setOpenLinks(False)
+        self.reader.anchorClicked.connect(self.follow_link)
         split.addWidget(self.contents)
         split.addWidget(self.reader)
         split.setSizes([300, 740])
@@ -102,6 +78,7 @@ class HelpDialog(QDialog):
         self.search.textChanged.connect(self.filter_topics)
         self.contents.currentRowChanged.connect(self.show_topic)
         self.filter_topics('')
+        self.open_section(section)
         self.search.setFocus()
 
     def filter_topics(self, query):
@@ -119,7 +96,7 @@ class HelpDialog(QDialog):
         self.contents.blockSignals(False)
 
         count = len(self.results)
-        self.summary.setText(f'Найдено разделов и страниц: {count}' if terms else f'Разделы и страницы: {count}')
+        self.summary.setText(f'Найдено разделов: {count}' if terms else f'Разделов: {count}')
         if count:
             self.contents.setCurrentRow(0)
         else:
@@ -130,36 +107,42 @@ class HelpDialog(QDialog):
         if row < 0:
             return
         topic = self.results[row]
-        if topic.page is not None:
-            self.show_pdf_page(topic)
-        elif topic.source.suffix == '.md':
-            self.reader.setMarkdown(topic.text)
-        else:
-            self.reader.setPlainText(topic.text)
+        document = self.reader.document()
+        document.setBaseUrl(QUrl.fromLocalFile(str(topic.source.resolve())))
+        self.reader.setMarkdown(topic.text)
+        self.fit_images()
         self.highlight_terms()
 
-    def show_pdf_page(self, topic):
-        # Keep the original illustrations and a selectable, searchable transcript.
-        self.reader.setPlainText(topic.text)
-        try:
-            with pymupdf.open(topic.source) as document:
-                pixmap = document[topic.page].get_pixmap(colorspace=pymupdf.csRGB, alpha=False)
-                image = QImage(
-                    pixmap.samples, pixmap.width, pixmap.height, pixmap.stride, QImage.Format.Format_RGB888
-                ).copy()
-        except (OSError, ValueError, RuntimeError):
-            return
+    def fit_images(self):
+        document = self.reader.document()
+        cursor = QTextCursor(document)
+        block = document.begin()
+        while block.isValid():
+            for fragment in block:
+                image = fragment.fragment().charFormat()
+                if not image.isImageFormat():
+                    continue
+                image = image.toImageFormat()
+                image.setMaximumWidth(QTextLength(QTextLength.Type.PercentageLength, 100))
+                position = fragment.fragment().position()
+                cursor.setPosition(position)
+                cursor.setPosition(position + 1, QTextCursor.MoveMode.KeepAnchor)
+                cursor.setCharFormat(image)
+            block = block.next()
 
-        url = QUrl('help-page.png')
-        self.reader.document().addResource(QTextDocument.ResourceType.ImageResource, url, image)
-        cursor = QTextCursor(self.reader.document())
-        page_format = QTextImageFormat()
-        page_format.setName(url.toString())
-        width = min(image.width(), max(320, self.reader.viewport().width() - 30))
-        page_format.setWidth(width)
-        page_format.setHeight(width * image.height() / image.width())
-        cursor.insertImage(page_format)
-        cursor.insertBlock()
+    def follow_link(self, url):
+        if url.fragment():
+            self.open_section(url.fragment())
+
+    def open_section(self, section):
+        if not any(topic.anchor == section for topic in self.topics):
+            return
+        if not any(topic.anchor == section for topic in self.results):
+            self.search.clear()
+        for index, topic in enumerate(self.results):
+            if topic.anchor == section:
+                self.contents.setCurrentRow(index)
+                break
 
     def highlight_terms(self):
         document = self.reader.document()

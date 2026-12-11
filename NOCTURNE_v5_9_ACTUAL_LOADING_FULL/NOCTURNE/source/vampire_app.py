@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 import html,sys,traceback,tempfile,zipfile,csv
 from PySide6.QtCore import Qt, QSettings, QThread, Signal, QMimeData, QTimer, QUrl, QMargins, QSize
-from PySide6.QtGui import QDrag, QFont, QColor, QBrush, QDesktopServices, QShortcut, QKeySequence
+from PySide6.QtGui import QDrag, QFont, QColor, QBrush, QCursor, QDesktopServices, QShortcut, QKeySequence
 from PySide6.QtWidgets import (QApplication,QMainWindow,QDialog,QFileDialog,QLabel,QLineEdit,
     QPushButton,QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QTextEdit,QListWidget,
     QListWidgetItem,QComboBox,QSplitter,QMessageBox,QAbstractItemView,QTabWidget, QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox)
@@ -462,10 +462,10 @@ class MainWindow(QMainWindow):
         self.theme_selector.setCurrentIndex(max(idx,0))
         self.theme_selector.currentIndexChanged.connect(self.change_theme)
         top.addWidget(self.theme_selector)
-        help_button = button('❔ Справка', self.show_help)
+        help_button = button('❔ Справка', lambda: self.show_help())
         help_button.setToolTip('Открыть справку (F1)')
         top.addWidget(help_button)
-        QShortcut(QKeySequence('F1'), self, self.show_help)
+        QShortcut(QKeySequence('F1'), self, self.show_context_help)
 
         self.service_toggle=button('▸  ФАЙЛЫ И НАСТРОЙКИ', self.toggle_service)
         self.service_toggle.setMaximumWidth(280)
@@ -608,6 +608,13 @@ class MainWindow(QMainWindow):
         outer.addLayout(logline)
         self.log=QTextEdit();self.log.setReadOnly(True);self.log.setFixedHeight(92)
         outer.addWidget(self.log)
+        for widget, section in (
+            (self.service_toggle, 'files'), (paths, 'files'), (self.analyze_btn, 'files'),
+            (self.save_btn, 'draft'), (self.export_btn, 'export'), (self.plan_btn, 'planner'),
+            (self.map, 'map'), (unbox, 'issues'), (editbox, 'map'),
+            (self.actual_map_btn, 'actual'), (factbox, 'actual'), (draftbox, 'draft'),
+        ):
+            widget.setProperty('help_section', section)
         self.note('NOCTURNE v5.9: оператор подтверждает фактическую загрузку всех 34 бункеров перед расчётом переналадок.')
 
     def change_theme(self, *_):
@@ -701,10 +708,21 @@ class MainWindow(QMainWindow):
         self.status.setStyleSheet(f'QLabel#Status {{background:{bg};color:{fg};'
                                   'border-radius:9px;padding:8px 12px;font-weight:700;}')
 
-    def show_help(self):
+    def show_context_help(self):
+        hovered = QApplication.widgetAt(QCursor.pos())
+        for widget in (hovered, QApplication.focusWidget()):
+            while widget is not None and widget is not self:
+                section = widget.property('help_section')
+                if section:
+                    self.show_help(section)
+                    return
+                widget = widget.parentWidget()
+        self.show_help()
+
+    def show_help(self, section='guide'):
         bundle = getattr(sys, '_MEIPASS', None)
         docs_root = Path(bundle) / 'help' if bundle else ROOT
-        HelpDialog(docs_root, self).exec()
+        HelpDialog(docs_root, self, section=section).exec()
 
     def browse(self,kind):
         if kind=='src':
