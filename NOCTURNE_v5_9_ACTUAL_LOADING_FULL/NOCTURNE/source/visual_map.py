@@ -43,6 +43,7 @@ class ActualLoadingBadge(QGraphicsObject):
         super().__init__(parent)
         self.state = 'unchecked'
         self.office = False
+        self.forest = False
         self.is_loading_badge = True
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.setAcceptHoverEvents(False)
@@ -63,13 +64,20 @@ class ActualLoadingBadge(QGraphicsObject):
 
     def paint(self, painter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self.state == 'loaded':
+        if self.forest:
+            bg, fg, glyph = {
+                'loaded': ('#315B3D', '#FFFFFF', '✓'),
+                'empty': ('#DFE8D4', '#315640', '∅'),
+                'unchecked': ('#EEE4CD', '#655137', '?'),
+            }[self.state]
+        elif self.state == 'loaded':
             bg, fg, glyph = '#1F9955', '#FFFFFF', '✓'
         elif self.state == 'empty':
             bg, fg, glyph = ('#D5E7F7' if self.office else '#27435A'), ('#235276' if self.office else '#D1E8FC'), '∅'
         else:
             bg, fg, glyph = ('#EEF0F3' if self.office else '#392D38'), ('#78808B' if self.office else '#A6A0A8'), '?'
-        painter.setPen(QPen(QColor('#CFDBE6' if self.office else '#655367'), 10))
+        border = '#AA9975' if self.forest else ('#CFDBE6' if self.office else '#655367')
+        painter.setPen(QPen(QColor(border), 10))
         painter.setBrush(QColor(bg))
         painter.drawRoundedRect(self.boundingRect().adjusted(4, 4, -4, -4), 43, 43)
         painter.setPen(QColor(fg))
@@ -122,6 +130,7 @@ class BunkerHotspot(QGraphicsObject):
         self.conflict = False
         self.matched = False
         self.office = False
+        self.forest = False
         self.assigned = ''
         self.parts = []
         self.label_item = None  # Compatibility with older UI theme tests.
@@ -135,6 +144,12 @@ class BunkerHotspot(QGraphicsObject):
         return self._shape
 
     def state_color(self):
+        if self.forest:
+            if self.conflict: return QColor('#973A2D')
+            if self.marked: return QColor('#805017')
+            if self.matched: return QColor('#23633D')
+            if self.occupied: return QColor('#66513C')
+            return QColor('#33472F')
         if self.office:
             if self.conflict: return QColor('#8F1F1F')
             if self.marked: return QColor('#111111')
@@ -153,8 +168,15 @@ class BunkerHotspot(QGraphicsObject):
         if self.hover:
             # Recolor the actual bunker and the actual numberplate. No fake
             # hover rectangle or oversized row selection overlay.
-            color = QColor('#006EAB') if self.office else QColor('#FF629C')
-            brush_color = QColor(86, 169, 238, 126) if self.office else QColor(216, 46, 110, 122)
+            if self.forest:
+                color = QColor('#315B3D')
+                brush_color = QColor(142, 174, 112, 105)
+            elif self.office:
+                color = QColor('#006EAB')
+                brush_color = QColor(86, 169, 238, 126)
+            else:
+                color = QColor('#FF629C')
+                brush_color = QColor(216, 46, 110, 122)
             outline_pen = QPen(color, 4.0)
             outline_pen.setCosmetic(True)
             painter.setPen(outline_pen)
@@ -271,6 +293,7 @@ class ManualAssemblyHotspot(QGraphicsObject):
         self._bounds = self._outline.boundingRect()
         self._hover = False
         self.office = False
+        self.forest = False
         self._manual_count = 0
         self.caption = None
         self.setZValue(30)
@@ -294,7 +317,10 @@ class ManualAssemblyHotspot(QGraphicsObject):
     def paint(self, painter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self._hover:
-            if self.office:
+            if self.forest:
+                painter.setPen(QPen(QColor('#745437'), 1.4))
+                painter.setBrush(QBrush(QColor('#E6D7B5')))
+            elif self.office:
                 painter.setPen(QPen(QColor('#555555'), 1.4))
                 painter.setBrush(QBrush(QColor('#E5E5E5')))
             else:
@@ -341,7 +367,7 @@ class ManualCaption(QGraphicsObject):
 
     def paint(self, painter, option, widget=None):
         h = self.hotspot
-        color = QColor('#111111') if h.office else QColor('#EBEFF5')
+        color = QColor('#5D462F' if h.forest else ('#111111' if h.office else '#EBEFF5'))
         painter.setPen(color)
         font = QFont('Segoe UI')
         font.setPixelSize(65)
@@ -419,6 +445,8 @@ class BunkerView(QGraphicsView):
         self._office_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         self._office_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         self._office_pen.setCosmetic(True)
+        self._forest_pen = QPen(self._office_pen)
+        self._forest_pen.setColor(QColor('#6C7051'))
 
         self.tiles = {}
         self._labels = {}  # Deprecated: labels are painted inside their hotspots.
@@ -463,21 +491,33 @@ class BunkerView(QGraphicsView):
     def set_theme(self, name):
         """Recolor without modifying geometry, selection or current zoom."""
         office = name == 'office'
-        self._theme = 'office' if office else 'vampire'
-        self.setBackgroundBrush(QColor('#FFFFFF' if office else '#100D12'))
-        self._glow.setVisible(not office)
-        self._stroke.setPen(QPen(self._office_pen if office else self._silver_pen))
-        self._banner.setDefaultTextColor(QColor('#444444' if office else '#C9D1DB'))
-        self._banner.setPlainText('ПЛАН ЗАГРУЗОЧНЫХ БУНКЕРОВ' if office else 'NOCTURNE  ·  TRUE DXF MAP')
+        forest = name == 'forest'
+        self._theme = name if office or forest else 'vampire'
+        if forest:
+            background, caption, stroke = '#F8F4E7', '#425942', self._forest_pen
+        elif office:
+            background, caption, stroke = '#FFFFFF', '#444444', self._office_pen
+        else:
+            background, caption, stroke = '#100D12', '#C9D1DB', self._silver_pen
+        self.setBackgroundBrush(QColor(background))
+        self._glow.setVisible(not (office or forest))
+        self._stroke.setPen(QPen(stroke))
+        self._banner.setDefaultTextColor(QColor(caption))
+        self._banner.setPlainText(
+            'ПЛАН ЗАГРУЗОЧНЫХ БУНКЕРОВ' if office or forest else 'NOCTURNE  ·  TRUE DXF MAP'
+        )
         self.manual_hotspot.office = office
+        self.manual_hotspot.forest = forest
         self.manual_hotspot.update()
         self.manual_caption.update()
         for tile in self.tiles.values():
             tile.office = office
+            tile.forest = forest
             tile.update()
             badge = getattr(tile, 'actual_badge', None)
             if badge is not None:
                 badge.office = office
+                badge.forest = forest
                 badge.update()
             if tile.label_item is not None: tile.label_item.update()
         self.viewport().update()

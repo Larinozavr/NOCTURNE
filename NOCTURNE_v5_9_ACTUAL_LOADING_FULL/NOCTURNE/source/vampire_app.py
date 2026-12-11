@@ -98,7 +98,45 @@ QTableWidget {background:#180F19; border:1px solid #593349; border-radius:8px;
     gridline-color:#533248; selection-background-color:#813750;}
 QHeaderView::section {background:#402036; padding:7px; border:0;}
 """
-THEMES = {'vampire': 'Вампирская', 'office': 'Светлая · Windows 11'}
+STYLE_FOREST = STYLE_OFFICE + """
+* {color:#26382A;}
+QWidget, QMainWindow, QDialog {background:#F0EEE1; color:#26382A;}
+QFrame#Card {background:#FAF8EE; border-color:#CCC5AA;}
+QLabel#Brand {font-family: Georgia, serif; color:#234B35;}
+QLabel#Section, QLabel#Status {color:#31563A;}
+QLabel#Muted {color:#596450;}
+QLineEdit, QTextEdit, QListWidget, QComboBox, QTableWidget {
+    background:#FFFDF4; color:#26382A; border-color:#C3C7AF;
+    selection-background-color:#D5E4C5; selection-color:#213D29;
+}
+QLineEdit:focus, QListWidget:focus, QComboBox:focus, QTableWidget:focus {border-color:#527B50;}
+QPushButton {background:#E9DEC8; color:#4D3B29; border-color:#C9B48F;}
+QPushButton:hover {background:#DFD1B5; border-color:#9A7D54;}
+QPushButton:pressed {background:#D2BE9D;}
+QPushButton:disabled {color:#676A5A; background:#EBE9DE; border-color:#D6D3C3;}
+QPushButton#Primary {background:#315B3D; color:#FFFFFF; border-color:#24482F;}
+QPushButton#Primary:hover {background:#264A32;}
+QPushButton#Primary:pressed {background:#1D3B28;}
+QScrollBar:vertical, QScrollBar:horizontal {background:#EAE7D9;}
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {background:#A3AB88;}
+QSplitter::handle {background:#D8D3BF;}
+QComboBox QAbstractItemView {background:#FFFDF4; selection-background-color:#D5E4C5;}
+QToolTip {background:#FFF8E5; color:#433520; border-color:#BCA47A;}
+QTabWidget#SideTabs::pane {background:#FAF8EE; border-color:#CCC5AA;}
+QTabBar::tab {background:#E7DECA; color:#4D3B29; border-color:#C9B48F;}
+QTabBar::tab:hover {background:#DED4B9;}
+QTabBar::tab:selected {background:#D6E4C7; color:#234B35; border-color:#A9B899;}
+QListWidget::item {color:#26382A;}
+QListWidget::item:selected {background:#D5E4C5; color:#213D29;}
+QTableWidget {gridline-color:#DFDECE;}
+QHeaderView::section {background:#E5E9D6; color:#31563A;}
+"""
+
+THEMES = {
+    'vampire': 'Вампирская',
+    'office': 'Светлая · Windows 11',
+    'forest': 'Лесная',
+}
 
 
 def label(text,kind='Muted'):
@@ -574,14 +612,21 @@ class MainWindow(QMainWindow):
     def apply_theme(self, theme, persist=True):
         if theme not in THEMES:theme='vampire'
         self._theme=theme
-        QApplication.instance().setStyleSheet(STYLE_OFFICE if theme=='office' else STYLE_VAMPIRE)
+        if theme == 'forest':
+            stylesheet = STYLE_FOREST
+        elif theme == 'office':
+            stylesheet = STYLE_OFFICE
+        else:
+            stylesheet = STYLE_VAMPIRE
+        QApplication.instance().setStyleSheet(stylesheet)
         self.map.set_theme(theme)
         if getattr(self,'draft',None) and hasattr(self,'no_position_shortlist'):
             self.update_no_position_lists()
         if hasattr(self,'status'):
-            last=self.status.text()
-            self.set_status(last, 'ok' if 'ВСЁ РАСПРЕДЕЛЕНО' in last or 'ГОТОВО' in last else ('error' if 'ПРОБЛЕМ' in last or 'ОШИБ' in last else 'idle'))
-        if theme=='office':
+            self.set_status(self.status.text(), getattr(self, '_status_state', 'idle'))
+        if hasattr(self, 'actual_list'):
+            self.refresh_actual_ui()
+        if theme in ('office', 'forest'):
             self.brand.setText('NOCTURNE  |  Комплектовка')
             self.version_text.setText('v5.9 · 34 бункера')
         else:
@@ -642,11 +687,14 @@ class MainWindow(QMainWindow):
                        'busy':('#4F381B','#FFE0A2'),'idle':('#321D2B','#F1C1D0')},
             'office':{'ok':('#DDF5E7','#176A39'),'error':('#FDE5E5','#A02A35'),
                       'busy':('#FFF1D8','#865A0A'),'idle':('#E1ECF9','#29547F')},
+            'forest': {'ok':('#DCEAD1','#245136'),'error':('#F4DED3','#8B352A'),
+                       'busy':('#F3E4C5','#67451E'),'idle':('#E5E9D6','#31563A')},
         }
         bg,fg=colors[self._theme].get(state, colors[self._theme]['idle'])
+        self._status_state = state
         self.status.setText(message)
         self.status.setStyleSheet(f'QLabel#Status {{background:{bg};color:{fg};'
-                                  'border-radius:9px;padding:8px 12px;font-weight:700;}}')
+                                  'border-radius:9px;padding:8px 12px;font-weight:700;}')
 
     def show_help(self):
         dlg=QDialog(self)
@@ -865,7 +913,7 @@ class MainWindow(QMainWindow):
             else:
                 glyph='?'
                 value=(entry['part']+' · не проверено') if entry['part'] else 'не проверено'
-                color='#768092' if self._theme=='office' else '#B6A1AE'
+                color = {'office': '#768092', 'forest': '#55634B', 'vampire': '#B6A1AE'}[self._theme]
             row=QListWidgetItem(f'{glyph}  {code}  ·  {value}')
             row.setForeground(QBrush(QColor(color)))
             self.actual_list.addItem(row)
