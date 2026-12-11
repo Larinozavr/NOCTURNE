@@ -41,9 +41,10 @@ def test_switch_and_save_gui_theme():
     app = App()
     mapped = []
     env = {
-        'THEMES': {'vampire': 'Вампирская', 'office': 'Счётовод в гипсе'},
+        'THEMES': {'vampire': 'Вампирская', 'office': 'Счётовод в гипсе', 'forest': 'Лесная'},
         'QApplication': SimpleNamespace(instance=lambda: app),
         'STYLE_OFFICE': 'OFFICE_STYLESHEET',
+        'STYLE_FOREST': 'FOREST_STYLESHEET',
         'STYLE_VAMPIRE': 'VAMPIRE_STYLESHEET',
     }
     apply_theme = method_from_source('vampire_app.py', 'MainWindow', 'apply_theme', env)
@@ -64,6 +65,12 @@ def test_switch_and_save_gui_theme():
     assert mapped[-1] == 'vampire'
     assert app.sheet == 'VAMPIRE_STYLESHEET'
     assert 'BLOOD MAP' in state.brand.text
+
+    apply_theme(state, 'forest')
+    assert state._theme == 'forest'
+    assert app.sheet == 'FOREST_STYLESHEET'
+    assert mapped[-1] == 'forest'
+    assert state.settings.saved == {'ui_theme': 'forest'}
 
 
 def test_recolor_map_does_not_change_layout_or_zoom():
@@ -92,6 +99,7 @@ def test_recolor_map_does_not_change_layout_or_zoom():
     state._stroke = Item()
     state._silver_pen = 'silver'
     state._office_pen = 'black'
+    state._forest_pen = 'olive'
     state.manual_caption = Item()
     state._banner = Item()
     state.manual_hotspot = Item()
@@ -104,7 +112,16 @@ def test_recolor_map_does_not_change_layout_or_zoom():
     assert all(tile.office for tile in state.tiles.values())
     assert state.manual_hotspot.office
     assert state.scale_factor == 0.35
+    state.setThemeMethod('forest')
+    assert state._theme == 'forest'
+    assert state._glow.visible is False
+    assert state._stroke.pen == ('olive',)
+    assert all(tile.forest for tile in state.tiles.values())
+    assert state.manual_hotspot.forest
+    assert state.scale_factor == 0.35
+
     state.setThemeMethod('vampire')
     assert state._glow.visible is True
-    assert all(not tile.office for tile in state.tiles.values())
+    assert all(not tile.office and not tile.forest for tile in state.tiles.values())
+    assert not state.manual_hotspot.forest
     assert state.scale_factor == 0.35
