@@ -1,3 +1,0 @@
-NOCTURNE 5.2.1 — запуск исправлен.
-Исправлены неправильные enum: Qt.PenCapStyle.RoundCap и Qt.PenJoinStyle.RoundJoin.
-GUI-окно на реальной Windows здесь не запускалось; регрессионные тесты движка пройдены.
