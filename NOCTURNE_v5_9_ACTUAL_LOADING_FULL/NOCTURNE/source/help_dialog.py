@@ -33,13 +33,11 @@ def markdown_topics(path, text):
 
 
 def load_topics(root):
-    docs = root / 'Документация'
-    for name in ('Руководство оператора.md', 'История обновлений.md'):
-        path = docs / name
-        try:
-            yield from markdown_topics(path, path.read_text(encoding='utf-8-sig'))
-        except (OSError, UnicodeError):
-            yield HelpTopic(path.stem, path, 'Не удалось открыть этот документ.')
+    path = root / 'Документация' / 'Руководство оператора.md'
+    try:
+        yield from markdown_topics(path, path.read_text(encoding='utf-8-sig'))
+    except (OSError, UnicodeError):
+        yield HelpTopic(path.stem, path, 'Не удалось открыть руководство.')
 
 
 class HelpDialog(QDialog):

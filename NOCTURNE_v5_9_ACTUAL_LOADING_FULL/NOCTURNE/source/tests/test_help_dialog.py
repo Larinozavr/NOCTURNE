@@ -13,14 +13,11 @@ from help_dialog import HelpDialog
 from vampire_app import MainWindow
 
 
-def test_help_searches_two_documents_and_opens_links_and_images(monkeypatch):
+def test_help_searches_only_operator_guide_and_opens_links_and_images(monkeypatch):
     monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
     app = QApplication.instance() or QApplication([])
     dialog = HelpDialog(SOURCE.parent)
-    assert {topic.source.name for topic in dialog.topics} == {
-        'Руководство оператора.md', 'История обновлений.md'
-    }
-    assert len([topic for topic in dialog.topics if topic.title.startswith('v')]) == 17
+    assert {topic.source.name for topic in dialog.topics} == {'Руководство оператора.md'}
 
     dialog.search.setText('ПРОВЕРКУ СМЕНЫ')
     result = next(i for i, topic in enumerate(dialog.results) if topic.anchor == 'actual')
@@ -35,10 +32,8 @@ def test_help_searches_two_documents_and_opens_links_and_images(monkeypatch):
     image_url = QUrl('Скриншоты/Карта.png')
     assert document.resource(QTextDocument.ResourceType.ImageResource, image_url) is not None
 
-    dialog.reader.anchorClicked.emit(QUrl('#changes'))
-    assert dialog.results[dialog.contents.currentRow()].source.name == 'История обновлений.md'
     dialog.search.setText('SILVER OUTLINE')
-    assert any(topic.title == 'v5.2' for topic in dialog.results)
+    assert dialog.contents.count() == 0
 
     dialog.search.setText('qz-nocturne-no-match')
     assert dialog.contents.count() == 0
