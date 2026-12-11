@@ -45,6 +45,7 @@ def test_switch_and_save_gui_theme():
         'QApplication': SimpleNamespace(instance=lambda: app),
         'STYLE_OFFICE': 'OFFICE_STYLESHEET',
         'STYLE_FOREST': 'FOREST_STYLESHEET',
+        'DEFAULT_THEME': 'forest',
         'STYLE_VAMPIRE': 'VAMPIRE_STYLESHEET',
     }
     apply_theme = method_from_source('vampire_app.py', 'MainWindow', 'apply_theme', env)
@@ -71,6 +72,10 @@ def test_switch_and_save_gui_theme():
     assert app.sheet == 'FOREST_STYLESHEET'
     assert mapped[-1] == 'forest'
     assert state.settings.saved == {'ui_theme': 'forest'}
+
+    apply_theme(state, 'invalid', persist=False)
+    assert state._theme == 'forest'
+    assert app.sheet == 'FOREST_STYLESHEET'
 
 
 def test_recolor_map_does_not_change_layout_or_zoom():

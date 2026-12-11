@@ -7,7 +7,7 @@ if not defined NOC_PY if defined LOCALAPPDATA if exist "%LOCALAPPDATA%\NOC_VENV\
 if not defined NOC_PY goto :not_installed
 "%NOC_PY%" -m pip install pyinstaller
 if errorlevel 1 goto :build_error
-"%NOC_PY%" -m PyInstaller --noconfirm --clean --windowed --onefile --name NOCTURNE --paths "source" --add-data "source\templates;templates" --add-data "source\svg_layout.json;." --add-data "source\dxf_geometry.json;." --add-data "source\dxf_layout.json;." --add-data "Бункеры_V2.xlsx;." "source\vampire_app.py"
+"%NOC_PY%" -m PyInstaller --noconfirm --clean --windowed --onefile --name NOCTURNE --paths "source" --add-data "Документация;help/Документация" --add-data "README.md;help" --add-data "*.txt;help" --add-data "source\templates;templates" --add-data "source\svg_layout.json;." --add-data "source\dxf_geometry.json;." --add-data "source\dxf_layout.json;." --add-data "Бункеры_V2.xlsx;." "source\vampire_app.py"
 if errorlevel 1 goto :build_error
 for %%F in (*.xlsx) do copy /Y "%%F" "dist\" >nul
 echo [OK] Generated: dist\NOCTURNE.exe
