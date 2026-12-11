@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 import html,sys,traceback,tempfile,zipfile,csv
 from PySide6.QtCore import Qt, QSettings, QThread, Signal, QMimeData, QTimer, QUrl, QMargins, QSize
-from PySide6.QtGui import QDrag, QFont, QColor, QBrush, QDesktopServices
+from PySide6.QtGui import QDrag, QFont, QColor, QBrush, QDesktopServices, QShortcut, QKeySequence
 from PySide6.QtWidgets import (QApplication,QMainWindow,QDialog,QFileDialog,QLabel,QLineEdit,
     QPushButton,QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QTextEdit,QListWidget,
     QListWidgetItem,QComboBox,QSplitter,QMessageBox,QAbstractItemView,QTabWidget, QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox)
@@ -13,6 +13,7 @@ from catalog_store import (CODES,load_catalog,ensure_editable,save_catalog,
                            split_names,diff_catalog,CatalogError)
 from engine import gather_packages,diagnose,execute,normalize,CatalogGapError,_fix_zip_name,partition_manual
 from visual_map import BunkerView
+from help_dialog import HelpDialog
 from source_status import describe_sources, package_problem_index
 from setup_planner import plan_setups
 from catalog_actions import copy_or_move_part
@@ -132,6 +133,7 @@ QTableWidget {gridline-color:#DFDECE;}
 QHeaderView::section {background:#E5E9D6; color:#31563A;}
 """
 
+DEFAULT_THEME = 'forest'
 THEMES = {
     'vampire': 'Вампирская',
     'office': 'Светлая · Windows 11',
@@ -392,8 +394,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle('NOCTURNE v5.9 — Фактическая загрузка')
         self.resize(1580,930);self.setMinimumSize(1100,690)
         self.settings=QSettings('GachiCAM','NOCTURNE_V5')
-        self._theme=str(self.settings.value('ui_theme', 'vampire'))
-        if self._theme not in THEMES: self._theme='vampire'
+        self._theme=str(self.settings.value('ui_theme', DEFAULT_THEME))
+        if self._theme not in THEMES: self._theme=DEFAULT_THEME
         self.base=None;self.draft=None;self.catalog_file=None
         self.packages=[];self.problems=[];self.preview=None
         self.selected='M0101';self.current_issues=[];self.worker=None
@@ -460,7 +462,10 @@ class MainWindow(QMainWindow):
         self.theme_selector.setCurrentIndex(max(idx,0))
         self.theme_selector.currentIndexChanged.connect(self.change_theme)
         top.addWidget(self.theme_selector)
-        top.addWidget(button('❔ Справка', self.show_help))
+        help_button = button('❔ Справка', self.show_help)
+        help_button.setToolTip('Открыть справку (F1)')
+        top.addWidget(help_button)
+        QShortcut(QKeySequence('F1'), self, self.show_help)
 
         self.service_toggle=button('▸  ФАЙЛЫ И НАСТРОЙКИ', self.toggle_service)
         self.service_toggle.setMaximumWidth(280)
@@ -610,7 +615,7 @@ class MainWindow(QMainWindow):
         self.apply_theme(theme)
 
     def apply_theme(self, theme, persist=True):
-        if theme not in THEMES:theme='vampire'
+        if theme not in THEMES:theme=DEFAULT_THEME
         self._theme=theme
         if theme == 'forest':
             stylesheet = STYLE_FOREST
@@ -697,52 +702,9 @@ class MainWindow(QMainWindow):
                                   'border-radius:9px;padding:8px 12px;font-weight:700;}')
 
     def show_help(self):
-        dlg=QDialog(self)
-        dlg.setWindowTitle('NOCTURNE · Быстрый старт')
-        dlg.resize(790,570)
-        lay=QVBoxLayout(dlg)
-        lay.addWidget(label('КАК РАБОТАТЬ С NOCTURNE','Section'))
-        help_text=QTextEdit();help_text.setReadOnly(True)
-        help_text.setPlainText(
-            '1. Открой «ФАЙЛЫ И НАСТРОЙКИ». Выбери XLSX справочник, нужные PDF '
-            '(кнопка «Несколько PDF», Ctrl/Shift) и папку результатов.\n\n'
-            '2. Нажми «01 АНАЛИЗ PDF». Красный статус — конфликт бункеров, '
-            'жёлтый — неизвестные детали. По кнопке «ИСХОДНЫЕ PDF» доступны источники.\n\n'
-            '3. Во вкладке «НЕРАЗМЕЩЁННЫЕ» перетаскивай детали прямо на карту. '
-            'Под кнопкой «БЕЗ БУНКЕРА» сразу видны детали № 100. '
-            'Нажатие кнопки откроет немодальное окно: из него тоже можно '
-            'перетаскивать детали на карту. После назначения строка отмечается ↗ '
-            'и остаётся доступной для назначения в другие бункеры.\n\n'
-            '4. Нажми бункер на схеме — справа во вкладке «БУНКЕР» всегда виден '
-            'полный список деталей. ПКМ по бункеру открывает отдельное окно. '
-            'Перетащи из списка или окна в другой бункер: обычный drag добавит '
-            'разрешённое назначение, Shift+drag перенесёт его из исходного.\n\n'
-            '5. Во вкладке «ФАКТ ЗАГРУЗКИ» выбери бункер, укажи, что физически лежит '
-            'в нём (или «ПУСТО»), и поставь галочку «Проверено оператором». '
-            'Повтори для 34 бункеров. Зелёная галочка на карте означает подтверждённую деталь, '
-            'синее ∅ — проверенный пустой бункер, ? — не проверено. '
-            'В новую смену нажми «НАЧАТЬ ПРОВЕРКУ НОВОЙ СМЕНЫ».\n\n'
-            '6. Проверь «ЧЕРНОВИК» и нажми «02 СОХРАНИТЬ ЧЕРНОВИК». '
-            'До сохранения производственный Excel заблокирован.\n\n'
-            '7. Устрани все конфликты и неизвестные позиции. Только после полной '
-            'проверки создавай производственные файлы кнопкой «03 СОЗДАТЬ EXCEL».\n\n'
-            '8. «04 ПЛАН ПЕРЕНАЛАДОК» — после проверки всех 34 бункеров выбери карты и получи предложенный '
-            'порядок загрузки бункеров с CSV-отчётом. Назначения точно совпадают с программами Excel; план рекомендательный; '
-            'начальная загрузка берётся из подтверждённого факта.\n\n'
-            'СХЕМА: колесо — масштаб; удерживать ЛКМ и двигать — панорама; '
-            'ПКМ по бункеру — список; «Вся схема» — исходный масштаб.\n\n'
-            'ПОМНИ: перед выпуском Excel сверь реальные загрузки бункеров '
-            'с производством. Планировщик не заменяет проверку станка.')
-        lay.addWidget(help_text,1)
-        manual_pdf=ROOT/'Документация'/'Руководство_оператора_v5_7_1.pdf'
-        foot=QHBoxLayout()
-        if manual_pdf.is_file():
-            foot.addWidget(button('Открыть подробное руководство (предыдущий интерфейс)',
-                   lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(manual_pdf.resolve())))))
-        foot.addStretch()
-        foot.addWidget(button('Закрыть',dlg.accept))
-        lay.addLayout(foot)
-        dlg.exec()
+        bundle = getattr(sys, '_MEIPASS', None)
+        docs_root = Path(bundle) / 'help' if bundle else ROOT
+        HelpDialog(docs_root, self).exec()
 
     def browse(self,kind):
         if kind=='src':
@@ -1567,7 +1529,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 def main():
-    app=QApplication(sys.argv);app.setStyle('Fusion');app.setStyleSheet(STYLE_VAMPIRE)
+    app=QApplication(sys.argv);app.setStyle('Fusion');app.setStyleSheet(STYLE_FOREST)
     app.setFont(QFont('Segoe UI',10))
     w=MainWindow();w.show();sys.exit(app.exec())
 if __name__=='__main__':main()
